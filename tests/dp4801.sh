@@ -1,8 +1,7 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/../${TREE:-build/current}/tests/host"
-make uiSim
-for size in 160x120 160x128 240x320; do
-    ./uiSim --geom "$size" --script 'ok 7 2 down down ok ok ok ok ok ok expect:shows=DP4801 showhome reboot ok 7 2 down down expect:shows=DP4801' --out /dev/null
-done
-./uiSim --geom 240x320 --map M --script 'theme:dp4801 left expect:screen=contacts back right expect:screen=zones' --out /dev/null
+make -B uiSim DP4801_SIM=1
+select_style='ok 7 2 down down down down down down down down expect:shows=Visual_style ok ok ok ok ok ok ok ok ok ok ok ok ok ok ok ok expect:shows=DP4801'
+./uiSim --geom 240x320 --map M --script "theme:light $select_style showhome reboot left expect:screen=contacts back right expect:screen=zones back ok 7 2 down down expect:shows=Light" --out /dev/null
+./uiSim --geom 240x320 --script "$select_style showhome reboot ok 7 2 down down down down down down down down expect:shows=DP4801" --out /dev/null

@@ -1,13 +1,13 @@
-## Motyw DP4801 dla DM-32UV
+## Styl DP4801 dla DM-32UV
 
-Gałąź `dp4801` bazuje na wydaniu `v2026.12.14-de6132ab`. Po zbudowaniu tej gałęzi wybierz **Settings → Display → Theme → DP4801**.
+Gałąź `dp4801` bazuje na wydaniu `v2026.12.14-de6132ab`. Po zbudowaniu tej gałęzi wybierz **Settings → Display → Visual style → DP4801**.
 
-Na ekranie czuwania pojedynczego zapisanego kanału widok DP4801 Ex zachowuje poziome proporcje zdjęcia na pionowym ekranie 240 × 320. Przy standardowym przypisaniu klawiszy **← Contact** otwiera kontakty, **→ Zone** otwiera strefy, a **OK** otwiera menu. Własne przypisania klawiszy mają pierwszeństwo. Podgląd używa przykładowej nazwy „Refinery 1”. Na radiu numer i nazwa kanału, sygnał, bateria i moc wynikają z bieżących danych.
+Na ekranie czuwania pojedynczego zapisanego kanału widok DP4801 Ex wypełnia cały ekran 240 × 320. Przy standardowym przypisaniu klawiszy **← Contact** otwiera kontakty, **→ Zone** otwiera strefy, a **OK** otwiera menu. Własne przypisania klawiszy mają pierwszeństwo. Podgląd używa przykładowej nazwy „COUNTY DMR”. Na radiu numer i nazwa kanału, sygnał, bateria i moc wynikają z bieżących danych.
 
 W trybie VFO, przy podwójnym nasłuchu, dużym tekście, podczas rozmów i przy ważnych komunikatach radio zachowuje szczegółowy widok DM-32UV. Menu zachowuje strukturę DM-32UV.
 
 ![Ekran główny w symulatorze](docs/dp4801-home.png)
-![Menu w symulatorze](docs/dp4801-menu.png)
+![Wybór stylu w symulatorze](docs/dp4801-menu.png)
 
 To niezależna stylizacja interfejsu. Standardowe pliki z wydania bazowego nie zawierają tej zmiany. Instrukcja kompilacji jest w [docs/build.md](docs/build.md). Po przygotowaniu źródeł test uruchom poleceniem `sh tests/dp4801.sh`.
 
