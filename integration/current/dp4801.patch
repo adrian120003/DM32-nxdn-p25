@@ -32,6 +32,21 @@ index ca79ee8..aba90aa 100644
  }
  static inline uint8_t settings_updown_home(const settings_t *s)
  {
+diff --git a/core/ui/ui_app.c b/core/ui/ui_app.c
+index 459b4b1..ba7ae91 100644
+--- a/core/ui/ui_app.c
++++ b/core/ui/ui_app.c
+@@ -1376,6 +1376,10 @@ bool ui_home_key(const input_event_t *ev)
+ 		return true;
+ 	case ACT_NAV_LEFT:
+ 	case ACT_NAV_RIGHT:
++		if (ui_dp4801_idle(view, &ui_st)) {
++			ui_push(ev->action == ACT_NAV_LEFT ? SCR_CONTACTS : SCR_ZONES, 0);
++			return true;
++		}
+ 		zone_step(ev->action == ACT_NAV_RIGHT ? 1 : -1);	// the arrow keys left of the menus: Home steps the zone
+ 		return true;
+ 	case ACT_USER_3:
 diff --git a/core/ui/ui_menus.c b/core/ui/ui_menus.c
 index b93afa7..7ac7421 100644
 --- a/core/ui/ui_menus.c
@@ -64,7 +79,7 @@ index b93afa7..7ac7421 100644
  			return TR(SET_WHY_BLACK_ORANGE_PALETTE, "Black/orange sets these colors");
  		if ((s->id == UI_SET_ACCENT || s->id == UI_SET_HOME_TEXT_COLOR) &&
 diff --git a/core/ui/ui_screens.c b/core/ui/ui_screens.c
-index 8458d53..05fbd75 100644
+index 8458d53..74708d2 100644
 --- a/core/ui/ui_screens.c
 +++ b/core/ui/ui_screens.c
 @@ -74,7 +74,7 @@ void ui_home_name_first_set(bool on)
@@ -116,7 +131,80 @@ index 8458d53..05fbd75 100644
  	color_t swarn = filled ? ui_col.strip_warn : ui_col.warn;
  	if (filled && st == RS_IDLE) {
  		pbg = sfg;
-@@ -4395,7 +4409,7 @@ void ui_draw_home(const radio_view_t *v, const ui_state_t *s)
+@@ -4330,8 +4344,72 @@ void ui_classic_recent_update(const radio_view_t *v, uint32_t now) { (void)v; (v
+ void ui_classic_recent_reset(void) {}
+ #endif
+ 
++// DP4801 Ex idle view. Preserve the photographed 84:61 window on a portrait panel.
++// Use the normal home view whenever a status or action needs more space.
++bool ui_dp4801_idle(const radio_view_t *v, const ui_state_t *s)
++{
++	if (ui_theme != UI_THEME_DP4801 || gfx_bpp() == 1 || gfx_width() != 240 || gfx_height() != 320)
++		return false;
++#if CONFIG_DUAL_WATCH
++	if (s->dual.on)
++		return false;
++#endif
++	if (v->vfo || v->state != RS_IDLE || s->large_text || s->entry || s->locked ||
++	    s->scanning || v->monitor || v->hotspot || s->unread || v->temporary ||
++	    s->banner.kind != UI_BANNER_NONE || board_hwopt_pending() != NULL)
++		return false;
++#if CONFIG_DMR
++	if (v->ch.mode == RADIO_MODE_DMR && (v->dmr.reply_active || !v->dmr.codec ||
++	    v->dmr.hear_all || v->dmr.target_manual))
++		return false;
++#endif
++	return true;
++}
++
++static void dp4801_idle(const radio_view_t *v, const ui_state_t *s)
++{
++	const int top = 73, bar = top + 137;
++	const color_t paper = RGB565(248, 248, 248), ink = RGB565(0, 0, 0);
++	const color_t green = RGB565(0, 96, 48), blue = RGB565(8, 8, 96);
++	const font_t *f = &font_12x24;
++	gfx_clear(ink);
++	gfx_fill(0, top, 240, 174, paper);
++	gfx_icon_bars(6, top + 4, 27, 22, 4, rssi_bars(v->rssi_dbm), green, ui_col.line);
++	gfx_vline(37, top, 30, ui_col.line);
++	if (!s->no_battery) {
++		uint8_t low = s->low_batt_pct ? s->low_batt_pct : 15;
++		gfx_icon_battery(42, top + 6, 25, 18, s->battery_pct, green,
++			s->battery_pct <= low ? ui_col.tx : green);
++	}
++	gfx_vline(71, top, 30, ui_col.line);
++	const char *power = ui_power_name(v->power, radio_tx_frequency(v));
++	int end = gfx_text(f, 76, top + 3, power, green);
++	gfx_vline(end + 4, top, 30, ui_col.line);
++
++	char buf[64];
++	sbuf_t b;
++	sb_init(&b, buf, sizeof buf);
++	sb_str(&b, "Ch ");
++	sb_u32(&b, v->channel_number, 1);
++	gfx_text(f, 6, top + 50, buf, ink);
++	const font_t *name = large_font(v->ch.name, 36, buf, sizeof buf);
++	gfx_text_fit(name, v->ch.name, 228, buf, sizeof buf);
++	gfx_text(name, 6, top + 96 - name->h / 2, buf, ink);
++
++	gfx_fill(0, bar, 240, 37, blue);
++	gfx_vline(119, bar, 37, paper);
++	gfx_text(f, 60 - gfx_text_width(f, "Contact") / 2, bar + 6, "Contact", paper);
++	gfx_text(f, 180 - gfx_text_width(f, "Zone") / 2, bar + 6, "Zone", paper);
++	if (s->toast != NULL)
++		ui_draw_hint(s->toast, true);
++}
++
+ static void draw_home(const radio_view_t *v, const ui_state_t *s)
+ {
++	if (ui_dp4801_idle(v, s)) {
++		dp4801_idle(v, s);
++		return;
++	}
+ #if CONFIG_DUAL_WATCH
+ 	if (s->dual.on) {
+ 		ui_draw_home_dual(v, s);
+@@ -4395,7 +4473,7 @@ void ui_draw_home(const radio_view_t *v, const ui_state_t *s)
  {
  	uint8_t a = s->home_text_color;
  	if (!CONFIG_UI_COLOR || gfx_bpp() == 1 || ui_theme == UI_THEME_NIGHT || ui_theme == UI_THEME_BLACK_ORANGE ||
@@ -126,7 +214,7 @@ index 8458d53..05fbd75 100644
  		return;
  	}
 diff --git a/core/ui/ui_screens.h b/core/ui/ui_screens.h
-index 67a757e..dd040f0 100644
+index 67a757e..e7723ec 100644
 --- a/core/ui/ui_screens.h
 +++ b/core/ui/ui_screens.h
 @@ -222,7 +222,7 @@ typedef struct {
@@ -138,6 +226,14 @@ index 67a757e..dd040f0 100644
  void ui_theme_set(uint8_t theme);
  uint8_t ui_theme_get(void);
  #if CONFIG_UI_KAWAII
+@@ -297,6 +297,7 @@ bool ui_list_body_fits(const ui_state_t *s, const ui_list_t *l);
+ // The boot screen: the mark, the name, the owner's two boot text lines (empty: left out), board and version
+ void ui_draw_splash(const char *board_name, const char *version, const char *line1, const char *line2);
+ void ui_draw_user_splash(const char *board_name, const char *version, const char *line1, const char *line2);
++bool ui_dp4801_idle(const radio_view_t *v, const ui_state_t *s);
+ void ui_draw_home(const radio_view_t *v, const ui_state_t *s);
+ void ui_classic_recent_reset(void);
+ void ui_classic_recent_update(const radio_view_t *v, uint32_t now);
 diff --git a/core/ui/ui_svc_storage.c b/core/ui/ui_svc_storage.c
 index 2f14600..03f5f82 100644
 --- a/core/ui/ui_svc_storage.c

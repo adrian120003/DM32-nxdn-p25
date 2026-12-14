@@ -1,6 +1,10 @@
 ## Motyw DP4801 dla DM-32UV
 
-Gałąź `dp4801` bazuje na wydaniu `v2026.12.14-de6132ab`. Po zbudowaniu tej gałęzi wybierz **Settings → Display → Theme → DP4801**. Motyw ma stałe kolory i pasek stanu. Po zmianie motywu wracają wcześniejsze ustawienia kolorów. Układ ekranu można wybrać osobno, np. **Centered Home**.
+Gałąź `dp4801` bazuje na wydaniu `v2026.12.14-de6132ab`. Po zbudowaniu tej gałęzi wybierz **Settings → Display → Theme → DP4801**.
+
+Na ekranie czuwania pojedynczego zapisanego kanału widok DP4801 Ex zachowuje poziome proporcje zdjęcia na pionowym ekranie 240 × 320. Przy standardowym przypisaniu klawiszy **← Contact** otwiera kontakty, **→ Zone** otwiera strefy, a **OK** otwiera menu. Własne przypisania klawiszy mają pierwszeństwo. Podgląd używa przykładowej nazwy „Refinery 1”. Na radiu numer i nazwa kanału, sygnał, bateria i moc wynikają z bieżących danych.
+
+W trybie VFO, przy podwójnym nasłuchu, dużym tekście, podczas rozmów i przy ważnych komunikatach radio zachowuje szczegółowy widok DM-32UV. Menu zachowuje strukturę DM-32UV.
 
 ![Ekran główny w symulatorze](docs/dp4801-home.png)
 ![Menu w symulatorze](docs/dp4801-menu.png)
