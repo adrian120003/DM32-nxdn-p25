@@ -1,42 +1,44 @@
 diff --git a/core/settings/settings.h b/core/settings/settings.h
-index ca79ee8..aba90aa 100644
+index d74a2aa..563cc1b 100644
 --- a/core/settings/settings.h
 +++ b/core/settings/settings.h
-@@ -289,6 +289,7 @@ typedef struct {
- #define SETTINGS_HOME_NO_SCAN_NUMBER	0x04u
- #define SETTINGS_HOME_ORANGE_THEME	0x08u	// fifth theme; the original theme byte also holds crash-contact bits
+@@ -292,6 +292,7 @@ typedef struct {
+ #define SETTINGS_HOME_GREEN_THEME	0x10u
  #define SETTINGS_THEME_BLACK_ORANGE	4u
-+#define SETTINGS_THEME_DP4801	5u
+ #define SETTINGS_THEME_NIGHT_GREEN	5u
++#define SETTINGS_THEME_DP4801 6u
  #define SETTINGS_PAGE_BYTES	236u
  #define SETTINGS_PAGES_MAX	16u
  #define SETTINGS_PAGES		((sizeof(settings_t) + SETTINGS_PAGE_BYTES - 1u) / SETTINGS_PAGE_BYTES)
-@@ -373,14 +374,17 @@ static inline void settings_set_aprs_cp_ssid(settings_t *s, uint8_t ssid_plus_1)
+@@ -376,6 +377,7 @@ static inline void settings_set_aprs_cp_ssid(settings_t *s, uint8_t ssid_plus_1)
  #define SETTINGS_HOME_LABEL_FIRST	0x80u
  static inline uint8_t settings_theme(const settings_t *s)
  {
--	return s->home_flags & SETTINGS_HOME_ORANGE_THEME ? SETTINGS_THEME_BLACK_ORANGE : s->theme & SETTINGS_SMALL_MASK;
-+	uint8_t base = s->theme & SETTINGS_SMALL_MASK;
-+	if (s->home_flags & SETTINGS_HOME_ORANGE_THEME)
-+		return base == 1 ? SETTINGS_THEME_DP4801 : SETTINGS_THEME_BLACK_ORANGE;
-+	return base;
- }
++	if ((s->home_flags & SETTINGS_HOME_ORANGE_THEME) && (s->theme & SETTINGS_SMALL_MASK) == 1) return SETTINGS_THEME_DP4801;
+ 	if (s->home_flags & SETTINGS_HOME_GREEN_THEME)
+ 		return SETTINGS_THEME_NIGHT_GREEN;
+ 	return s->home_flags & SETTINGS_HOME_ORANGE_THEME ? SETTINGS_THEME_BLACK_ORANGE : s->theme & SETTINGS_SMALL_MASK;
+@@ -383,12 +385,12 @@ static inline uint8_t settings_theme(const settings_t *s)
  static inline void settings_set_theme(settings_t *s, uint8_t theme)
  {
- 	s->home_flags = (uint8_t)((s->home_flags & ~SETTINGS_HOME_ORANGE_THEME) |
--		(theme == SETTINGS_THEME_BLACK_ORANGE ? SETTINGS_HOME_ORANGE_THEME : 0));
--	// Older firmware sees Dark for the new theme. The crash contact's upper bits stay intact.
+ 	s->home_flags &= (uint8_t)~(SETTINGS_HOME_ORANGE_THEME | SETTINGS_HOME_GREEN_THEME);
+-	if (theme == SETTINGS_THEME_BLACK_ORANGE)
++	if (theme == SETTINGS_THEME_BLACK_ORANGE || theme == SETTINGS_THEME_DP4801)
+ 		s->home_flags |= SETTINGS_HOME_ORANGE_THEME;
+ 	else if (theme == SETTINGS_THEME_NIGHT_GREEN)
+ 		s->home_flags |= SETTINGS_HOME_GREEN_THEME;
+-	// Older firmware sees Dark for the extended themes. Preserve the crash contact's upper bits.
 -	s->theme = (uint8_t)((s->theme & ~SETTINGS_SMALL_MASK) | (theme <= SETTINGS_SMALL_MASK ? theme : 0));
-+		(theme == SETTINGS_THEME_BLACK_ORANGE || theme == SETTINGS_THEME_DP4801 ? SETTINGS_HOME_ORANGE_THEME : 0));
-+	// Older firmware sees Dark for orange and Light for DP4801. The crash contact's upper bits stay intact.
-+	s->theme = (uint8_t)((s->theme & ~SETTINGS_SMALL_MASK) | (theme <= SETTINGS_THEME_DP4801 ? theme & SETTINGS_SMALL_MASK : 0));
++	// DP4801 uses the orange flag with Light as the base. Preserve the crash contact's upper bits.
++	s->theme = (uint8_t)((s->theme & ~SETTINGS_SMALL_MASK) | (theme == SETTINGS_THEME_DP4801 ? 1 : (theme <= SETTINGS_SMALL_MASK ? theme : 0)));
  }
  static inline uint8_t settings_updown_home(const settings_t *s)
  {
 diff --git a/core/ui/ui_app.c b/core/ui/ui_app.c
-index 459b4b1..ba7ae91 100644
+index 5882fd3..7c623c6 100644
 --- a/core/ui/ui_app.c
 +++ b/core/ui/ui_app.c
-@@ -1376,6 +1376,10 @@ bool ui_home_key(const input_event_t *ev)
+@@ -1414,6 +1414,10 @@ bool ui_home_key(const input_event_t *ev)
  		return true;
  	case ACT_NAV_LEFT:
  	case ACT_NAV_RIGHT:
@@ -48,28 +50,28 @@ index 459b4b1..ba7ae91 100644
  		return true;
  	case ACT_USER_3:
 diff --git a/core/ui/ui_menus.c b/core/ui/ui_menus.c
-index b93afa7..7ac7421 100644
+index 71666ea..51d31fd 100644
 --- a/core/ui/ui_menus.c
 +++ b/core/ui/ui_menus.c
-@@ -9116,7 +9116,7 @@ static const tr_id_t n_style[] = { TRN(SET_VALUE_ACCENT_PINK, "Pink"), TRX(SET_V
- 	TRN(SET_VALUE_STYLE_CENTERED, "Centered Home"), TRX(SET_VALUE_STYLE_FACTORY, "Factory Classic") };
+@@ -9179,7 +9179,7 @@ static const tr_id_t n_style[] = {
+ _Static_assert(sizeof v_style / sizeof v_style[0] == sizeof n_style / sizeof n_style[0], "visual style labels");
  #endif
  static const int16_t v_theme[] = { UI_THEME_DARK, UI_THEME_LIGHT, UI_THEME_HIGH_CONTRAST, UI_THEME_NIGHT,
--	UI_THEME_BLACK_ORANGE };
-+	UI_THEME_BLACK_ORANGE, UI_THEME_DP4801 };
+-	UI_THEME_BLACK_ORANGE, UI_THEME_NIGHT_GREEN };
++	UI_THEME_BLACK_ORANGE, UI_THEME_NIGHT_GREEN, UI_THEME_DP4801 };
  static const tr_id_t n_theme[] = {
  #if CONFIG_UI_KAWAII
  	TRN(SET_VALUE_ACCENT_PINK, "Pink"),
-@@ -9125,7 +9125,7 @@ static const tr_id_t n_theme[] = {
- #endif
+@@ -9189,7 +9189,7 @@ static const tr_id_t n_theme[] = {
  	TRN(SET_VALUE_THEME_LIGHT, "Light"),
  	TRN(SET_VALUE_THEME_HIGH_CONTRAST, "High contrast"), TRN(SET_VALUE_THEME_NIGHT, "Night (red)"),
--	TRN(SET_VALUE_THEME_BLACK_ORANGE, "Black/orange") };
-+	TRN(SET_VALUE_THEME_BLACK_ORANGE, "Black/orange"), TRX(SET_VALUE_THEME_DP4801, "DP4801") };
+ 	TRN(SET_VALUE_THEME_BLACK_ORANGE, "Black/orange"),
+-	TRN(SET_VALUE_THEME_NIGHT_GREEN, "Night Shift Green") };
++	TRN(SET_VALUE_THEME_NIGHT_GREEN, "Night Shift Green"), TRX(SET_VALUE_THEME_DP4801, "DP4801") };
  static const int16_t v_accent[] = { UI_ACCENT_DEFAULT, UI_ACCENT_RED, UI_ACCENT_ORANGE, UI_ACCENT_YELLOW, UI_ACCENT_TEAL,
  				     UI_ACCENT_BLUE, UI_ACCENT_PURPLE, UI_ACCENT_PINK };
  static const tr_id_t n_accent[] = { TRN(VALUE_DEFAULT, "Default"), TRN(SET_VALUE_ACCENT_RED, "Red"),
-@@ -10110,6 +10110,8 @@ static const char *set_why_not(const set_item_t *s)
+@@ -10211,6 +10211,8 @@ static const char *set_why_not(const set_item_t *s)
  	case UI_SET_STRIP:
  		if (board.display != NULL && board.display->bpp == 1)
  			return TR(SET_WHY_COLOR_SCREENS_ONLY, "Colors are for color screens");
@@ -77,21 +79,21 @@ index b93afa7..7ac7421 100644
 +			return "DP4801";
  		if (s->id != UI_SET_THEME && ui_svc_setting_get(UI_SET_THEME) == UI_THEME_BLACK_ORANGE)
  			return TR(SET_WHY_BLACK_ORANGE_PALETTE, "Black/orange sets these colors");
- 		if ((s->id == UI_SET_ACCENT || s->id == UI_SET_HOME_TEXT_COLOR) &&
+ 		if (s->id == UI_SET_ACCENT || s->id == UI_SET_HOME_TEXT_COLOR) {
 diff --git a/core/ui/ui_screens.c b/core/ui/ui_screens.c
-index 8458d53..74708d2 100644
+index f1ea21d..e2f8704 100644
 --- a/core/ui/ui_screens.c
 +++ b/core/ui/ui_screens.c
-@@ -74,7 +74,7 @@ void ui_home_name_first_set(bool on)
+@@ -102,7 +102,7 @@ void ui_home_name_first_set(bool on)
  
  static bool kawaii(void)
  {
--	return ui_theme != UI_THEME_NIGHT && ui_theme != UI_THEME_BLACK_ORANGE &&
-+	return ui_theme != UI_THEME_DP4801 && ui_theme != UI_THEME_NIGHT && ui_theme != UI_THEME_BLACK_ORANGE &&
+-	return !ui_theme_is_night(ui_theme) && ui_theme != UI_THEME_BLACK_ORANGE &&
++	return ui_theme != UI_THEME_DP4801 && !ui_theme_is_night(ui_theme) && ui_theme != UI_THEME_BLACK_ORANGE &&
  		ui_style == UI_STYLE_PINK && ui_style_available();
  }
  
-@@ -203,6 +203,18 @@ static void accent_apply(void)
+@@ -263,6 +263,18 @@ static void accent_apply(void)
  		ui_col.strip_bg = ui_col.bg;
  		return;
  	}
@@ -110,7 +112,7 @@ index 8458d53..74708d2 100644
  	// Warnings on the filled strip (SCAN, MON, ROAM, unread, the lock, a low battery): dark amber where it reads, dark
  	// blue on the warm strips where amber can't; at least 5:1 on its strip after RGB565 rounding
  	static const color_t warn[UI_ACCENT_COUNT] = {
-@@ -243,7 +255,7 @@ void ui_theme_set(uint8_t theme)
+@@ -303,7 +315,7 @@ void ui_theme_set(uint8_t theme)
  	ui_theme = theme;
  	if (gfx_bpp() == 1)
  		return;		// ink on paper whatever the theme
@@ -119,7 +121,7 @@ index 8458d53..74708d2 100644
  		// Light: dark text on white; the meaning colors darker so they read on white
  		ui_col.bg = RGB565(255, 255, 255);
  		ui_col.fg = RGB565(0, 0, 0);
-@@ -725,8 +737,10 @@ static int draw_top_as(const radio_view_t *v, radio_state_t st, const ui_state_t
+@@ -805,8 +817,10 @@ static int draw_top_as(const radio_view_t *v, radio_state_t st, const ui_state_t
  		pfg = ui_col.pill_dark_fg;
  	// A filled strip (Settings > Display) draws on its own background in black, warnings in a dark shade that reads on
  	// it (accent_apply); the idle pill turns inverse on it, RX / TX / NO TX keep their colors and words (P5)
@@ -131,7 +133,7 @@ index 8458d53..74708d2 100644
  	color_t swarn = filled ? ui_col.strip_warn : ui_col.warn;
  	if (filled && st == RS_IDLE) {
  		pbg = sfg;
-@@ -4330,8 +4344,72 @@ void ui_classic_recent_update(const radio_view_t *v, uint32_t now) { (void)v; (v
+@@ -4570,8 +4584,72 @@ void ui_classic_recent_update(const radio_view_t *v, uint32_t now) { (void)v; (v
  void ui_classic_recent_reset(void) {}
  #endif
  
@@ -204,72 +206,72 @@ index 8458d53..74708d2 100644
  #if CONFIG_DUAL_WATCH
  	if (s->dual.on) {
  		ui_draw_home_dual(v, s);
-@@ -4395,7 +4473,7 @@ void ui_draw_home(const radio_view_t *v, const ui_state_t *s)
- {
+@@ -4649,7 +4727,7 @@ void ui_draw_home(const radio_view_t *v, const ui_state_t *s)
+ 		return;
+ #endif
  	uint8_t a = s->home_text_color;
- 	if (!CONFIG_UI_COLOR || gfx_bpp() == 1 || ui_theme == UI_THEME_NIGHT || ui_theme == UI_THEME_BLACK_ORANGE ||
--	    a == UI_ACCENT_DEFAULT || a >= UI_ACCENT_COUNT) {
-+	    ui_theme == UI_THEME_DP4801 || a == UI_ACCENT_DEFAULT || a >= UI_ACCENT_COUNT) {
+-	if (!CONFIG_UI_COLOR || gfx_bpp() == 1 || ui_theme_is_night(ui_theme) || ui_theme == UI_THEME_BLACK_ORANGE ||
++	if (ui_theme == UI_THEME_DP4801 || !CONFIG_UI_COLOR || gfx_bpp() == 1 || ui_theme_is_night(ui_theme) || ui_theme == UI_THEME_BLACK_ORANGE ||
+ 	    a == UI_ACCENT_DEFAULT || a >= UI_ACCENT_COUNT) {
  		draw_home(v, s);
  		return;
- 	}
 diff --git a/core/ui/ui_screens.h b/core/ui/ui_screens.h
-index 67a757e..e7723ec 100644
+index bcf8cfb..81c4820 100644
 --- a/core/ui/ui_screens.h
 +++ b/core/ui/ui_screens.h
-@@ -222,7 +222,7 @@ typedef struct {
- } ui_colors_t;
+@@ -224,7 +224,7 @@ typedef struct {
  extern ui_colors_t ui_col;
- // Color theme on color displays (Settings > Display): 0 dark, 1 light, 2 high contrast. After ui_layout_init
--enum { UI_THEME_DARK, UI_THEME_LIGHT, UI_THEME_HIGH_CONTRAST, UI_THEME_NIGHT, UI_THEME_BLACK_ORANGE, UI_THEME_COUNT };
-+enum { UI_THEME_DARK, UI_THEME_LIGHT, UI_THEME_HIGH_CONTRAST, UI_THEME_NIGHT, UI_THEME_BLACK_ORANGE, UI_THEME_DP4801, UI_THEME_COUNT };
- void ui_theme_set(uint8_t theme);
- uint8_t ui_theme_get(void);
- #if CONFIG_UI_KAWAII
-@@ -297,6 +297,7 @@ bool ui_list_body_fits(const ui_state_t *s, const ui_list_t *l);
- // The boot screen: the mark, the name, the owner's two boot text lines (empty: left out), board and version
- void ui_draw_splash(const char *board_name, const char *version, const char *line1, const char *line2);
- void ui_draw_user_splash(const char *board_name, const char *version, const char *line1, const char *line2);
+ // Color themes in saved order (Settings > Display). Apply after ui_layout_init.
+ enum { UI_THEME_DARK, UI_THEME_LIGHT, UI_THEME_HIGH_CONTRAST, UI_THEME_NIGHT, UI_THEME_BLACK_ORANGE,
+-       UI_THEME_NIGHT_GREEN, UI_THEME_COUNT };
++       UI_THEME_NIGHT_GREEN, UI_THEME_DP4801, UI_THEME_COUNT };
+ static inline bool ui_theme_is_night(uint8_t theme)
+ {
+ 	return theme == UI_THEME_NIGHT || theme == UI_THEME_NIGHT_GREEN;
+@@ -309,6 +309,7 @@ void ui_draw_user_splash(const char *board_name, const char *version, const char
+ bool ui_factory_scroll_active(void);
+ void ui_factory_scroll_begin(void);
+ #endif
 +bool ui_dp4801_idle(const radio_view_t *v, const ui_state_t *s);
  void ui_draw_home(const radio_view_t *v, const ui_state_t *s);
  void ui_classic_recent_reset(void);
  void ui_classic_recent_update(const radio_view_t *v, uint32_t now);
 diff --git a/core/ui/ui_svc_storage.c b/core/ui/ui_svc_storage.c
-index 2f14600..03f5f82 100644
+index 389b9b6..ebcd735 100644
 --- a/core/ui/ui_svc_storage.c
 +++ b/core/ui/ui_svc_storage.c
-@@ -636,7 +636,7 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
+@@ -649,7 +649,7 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
  	case UI_SET_AUTO_OFF_MIN:
  		st = settings_begin();
  		if (id == UI_SET_THEME) {
--			settings_set_theme(st, (uint8_t)clamp16(value, 0, SETTINGS_THEME_BLACK_ORANGE));
+-			settings_set_theme(st, (uint8_t)clamp16(value, 0, SETTINGS_THEME_NIGHT_GREEN));
 +			settings_set_theme(st, (uint8_t)clamp16(value, 0, SETTINGS_THEME_DP4801));
  		} else if (id == UI_SET_ACCENT) {
  			st->accent = (uint8_t)((st->accent & ~SETTINGS_ACCENT_COLOR) |
  					       clamp16(value, 0, SETTINGS_ACCENT_COLOR));
 diff --git a/tests/host/sim/ui_sim.c b/tests/host/sim/ui_sim.c
-index 7ced828..49f196a 100644
+index 7b49069..36572ae 100644
 --- a/tests/host/sim/ui_sim.c
 +++ b/tests/host/sim/ui_sim.c
-@@ -4575,7 +4575,7 @@ static bool run_token(char *t, char *err, size_t len)
+@@ -4618,7 +4618,7 @@ static bool run_token(char *t, char *err, size_t len)
  	return press(t, false, err, len);
  }
  
--const char *const sim_themes[SIM_THEME_COUNT] = { "dark", "light", "high_contrast", "night", "black_orange" };	// ui_theme_set's order
-+const char *const sim_themes[SIM_THEME_COUNT] = { "dark", "light", "high_contrast", "night", "black_orange", "dp4801" };	// ui_theme_set's order
+-const char *const sim_themes[SIM_THEME_COUNT] = { "dark", "light", "high_contrast", "night", "black_orange", "night_green" };	// ui_theme_set's order
++const char *const sim_themes[SIM_THEME_COUNT] = { "dark", "light", "high_contrast", "night", "black_orange", "night_green", "dp4801" };	// ui_theme_set's order
  
  int sim_theme_find(const char *name)
  {
 diff --git a/tests/host/sim/ui_sim.h b/tests/host/sim/ui_sim.h
-index def9f33..ec14b9d 100644
+index ec14b9d..55dfa89 100644
 --- a/tests/host/sim/ui_sim.h
 +++ b/tests/host/sim/ui_sim.h
 @@ -51,7 +51,7 @@ void sim_enable_crc_diag(void);
  bool sim_run(const char *script, char *err, size_t err_len);
  // Color themes (Settings > Display), as ui_theme_set numbers them: "dark", "light", "high_contrast"; theme: in a
  // script. sim_theme_find: the number, or -1
--#define SIM_THEME_COUNT	5
-+#define SIM_THEME_COUNT	6
+-#define SIM_THEME_COUNT	6
++#define SIM_THEME_COUNT	7
  extern const char *const sim_themes[SIM_THEME_COUNT];
  int sim_theme_find(const char *name);
  // A highlight color by its gallery name (red, light_blue, ...; color: in a script): UI_ACCENT_*, or -1
