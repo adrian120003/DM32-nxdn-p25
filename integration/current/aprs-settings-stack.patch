@@ -1,0 +1,26 @@
+diff --git a/core/aprs/aprs.c b/core/aprs/aprs.c
+index a66697f..a625004 100644
+--- a/core/aprs/aprs.c
++++ b/core/aprs/aprs.c
+@@ -147,7 +147,7 @@ static void apply_cfg(void)
+ 	b->min_s = AUTO_MIN_S;
+ }
+ 
+-static void reload_cfg(void)
++static __attribute__((noinline)) void load_aprs_settings(void)
+ {
+ 	settings_t st;
+ 	aprs_cfg_t c;
+@@ -157,6 +157,12 @@ static void reload_cfg(void)
+ 	aprs_s.cfg = c;
+ 	apply_cfg();
+ 	UNLOCK();
++}
++
++static void reload_cfg(void)
++{
++	// Release the settings snapshot before reading the AX.25 identity.
++	load_aprs_settings();
+ 	aprs_ax25_identity();
+ }
+ 
