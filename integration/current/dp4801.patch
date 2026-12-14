@@ -1,12 +1,12 @@
 diff --git a/core/ui/ui_app.c b/core/ui/ui_app.c
-index 5882fd3..7c623c6 100644
+index 5882fd3..968d405 100644
 --- a/core/ui/ui_app.c
 +++ b/core/ui/ui_app.c
 @@ -1414,6 +1414,10 @@ bool ui_home_key(const input_event_t *ev)
  		return true;
  	case ACT_NAV_LEFT:
  	case ACT_NAV_RIGHT:
-+		if (ui_dp4801_idle(view, &ui_st)) {
++		if (!ui_st.entry && ui_dp4801_idle(view, &ui_st)) {
 +			ui_push(ev->action == ACT_NAV_LEFT ? SCR_CONTACTS : SCR_ZONES, 0);
 +			return true;
 +		}
@@ -34,38 +34,28 @@ index 71666ea..f6b3126 100644
  _Static_assert(sizeof v_style / sizeof v_style[0] == sizeof n_style / sizeof n_style[0], "visual style labels");
  #endif
 diff --git a/core/ui/ui_screens.c b/core/ui/ui_screens.c
-index a8e551c..4eb2725 100644
+index a8e551c..d61abac 100644
 --- a/core/ui/ui_screens.c
 +++ b/core/ui/ui_screens.c
-@@ -4589,8 +4589,75 @@ void ui_classic_recent_update(const radio_view_t *v, uint32_t now) { (void)v; (v
+@@ -4589,8 +4589,113 @@ void ui_classic_recent_update(const radio_view_t *v, uint32_t now) { (void)v; (v
  void ui_classic_recent_reset(void) {}
  #endif
  
 +// DP4801 Ex idle view. Place the four reference rows on the full portrait display.
-+// Use the normal home view whenever a status or action needs more space.
++// Keep dedicated call, TX and hotspot screens. Ordinary home states share this layout.
 +bool ui_dp4801_idle(const radio_view_t *v, const ui_state_t *s)
 +{
-+#if !CONFIG_UI_KAWAII
-+	return false;
++#if CONFIG_UI_KAWAII
++	return ui_style == UI_STYLE_DP4801 && ui_style_available() && !v->hotspot &&
++		(v->state == RS_IDLE || (v->state == RS_RX && v->ch.mode == RADIO_MODE_FM));
 +#else
-+	if (ui_style != UI_STYLE_DP4801 || gfx_bpp() == 1 || gfx_width() != 240 || gfx_height() != 320)
-+		return false;
-+#if CONFIG_DUAL_WATCH
-+	if (s->dual.on)
-+		return false;
-+#endif
-+	if (v->vfo || v->state != RS_IDLE || s->large_text || s->entry || s->locked ||
-+	    s->scanning || v->monitor || v->hotspot || s->unread || v->temporary ||
-+	    s->banner.kind != UI_BANNER_NONE || board_hwopt_pending() != NULL)
-+		return false;
-+#if CONFIG_DMR
-+	if (v->ch.mode == RADIO_MODE_DMR && (v->dmr.reply_active || !v->dmr.codec ||
-+	    v->dmr.hear_all || v->dmr.target_manual))
-+		return false;
-+#endif
-+	return true;
++	return false;
 +#endif
 +}
++
++#if CONFIG_DUAL_WATCH
++static void dual_name(const ui_state_t *s, int i, char *buf, size_t len);
++#endif
 +
 +static void dp4801_idle(const radio_view_t *v, const ui_state_t *s)
 +{
@@ -86,20 +76,68 @@ index a8e551c..4eb2725 100644
 +	int end = gfx_text(f, 76, top + 9, power, green);
 +	gfx_vline(end + 4, top, 42, RGB565(152, 160, 152));
 +
-+	char buf[64];
++	char buf[64], text[64];
 +	sbuf_t b;
 +	sb_init(&b, buf, sizeof buf);
-+	sb_str(&b, "Ch ");
-+	sb_u32(&b, v->channel_number, 1);
-+	gfx_text(f, 6, top + 99, buf, ink);
-+	const font_t *name = large_font(v->ch.name, 36, buf, sizeof buf);
-+	gfx_text_fit(name, v->ch.name, 228, buf, sizeof buf);
-+	gfx_text(name, 6, top + 177 - name->h / 2, buf, ink);
++	if (s->unread) sb_str(&b, "MSG ");
++	if (s->locked) sb_str(&b, "LOCK ");
++	if (s->scanning) sb_str(&b, "SCAN ");
++	if (v->monitor) sb_str(&b, "MON ");
++	if (v->state == RS_RX) sb_str(&b, "RX");
++	gfx_text_fit(ui_layout.small, buf, 226, text, sizeof text);
++	gfx_text(ui_layout.small, 6, 43, text, green);
 +
++	const char *left = "Contact", *right = "Zone";
++#if CONFIG_DUAL_WATCH
++	if (s->dual.on) {
++		left = "A";
++		right = "B";
++		for (int i = 0; i < 2; i++) {
++			const ui_dual_pane_t *p = &s->dual.pane[i];
++			int y = 66 + i * 92;
++			sb_init(&b, buf, sizeof buf);
++			sb_str(&b, i ? "B  " : "A  ");
++			if (p->vfo) sb_str(&b, "VFO");
++			else { sb_str(&b, "Ch "); sb_u32(&b, p->number, 1); }
++			if (p->rx) sb_str(&b, " RX");
++			if (i == s->dual.sel) gfx_fill(0, y, 240, f->h, blue);
++			gfx_text(f, 6, y, buf, i == s->dual.sel ? paper : ink);
++			dual_name(s, i, text, sizeof text);
++			gfx_text_fit(f, text, 228, buf, sizeof buf);
++			gfx_text(f, 6, y + 32, buf, ink);
++		}
++	} else
++#endif
++	{
++		sb_init(&b, buf, sizeof buf);
++		if (v->vfo) sb_str(&b, "VFO");
++		else { sb_str(&b, "Ch "); sb_u32(&b, v->channel_number, 1); }
++		if (v->temporary) sb_str(&b, " *");
++		gfx_text(f, 6, 99, buf, ink);
++		sb_init(&b, text, sizeof text);
++		if (s->entry) home_entry_text(s, text, sizeof text);
++		else if (v->vfo || !v->ch.name[0]) sb_freq(&b, v->ch.rx_hz);
++		else sb_str(&b, v->ch.name);
++		const font_t *name = large_font(text, 40, buf, sizeof buf);
++		gfx_text_fit(name, text, 228, buf, sizeof buf);
++		gfx_text(name, 6, 177 - name->h / 2, buf, ink);
++	}
++	const char *notice = NULL;
++	if (board_hwopt_pending() != NULL) notice = hwopt_action();
++#if CONFIG_DMR
++	else if (v->ch.mode == RADIO_MODE_DMR && (!v->dmr.codec || v->dmr.hear_all ||
++	         v->dmr.target_manual || v->dmr.reply_active)) notice = home_hint(v, s);
++#endif
++	if (notice) {
++		gfx_text_fit(ui_layout.small, notice, 228, buf, sizeof buf);
++		gfx_text(ui_layout.small, 6, 224, buf, ink);
++	}
++	if (s->entry) { left = "OK"; right = "Back"; }
 +	gfx_fill(0, bar, 240, 67, blue);
 +	gfx_vline(119, bar, 67, paper);
-+	gfx_text(f, 60 - gfx_text_width(f, "Contact") / 2, bar + 21, "Contact", paper);
-+	gfx_text(f, 180 - gfx_text_width(f, "Zone") / 2, bar + 21, "Zone", paper);
++	gfx_text(f, 60 - gfx_text_width(f, left) / 2, bar + 21, left, paper);
++	gfx_text(f, 180 - gfx_text_width(f, right) / 2, bar + 21, right, paper);
++	ui_draw_banner(s);
 +	if (s->toast != NULL)
 +		ui_draw_hint(s->toast, true);
 +}
