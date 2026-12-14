@@ -4,11 +4,13 @@ Gałąź `dp4801` bazuje na wydaniu `v2026.12.14-de6132ab`. Po zbudowaniu tej ga
 
 Na ekranie czuwania pojedynczego zapisanego kanału widok DP4801 Ex wypełnia cały ekran 240 × 320. Przy standardowym przypisaniu klawiszy **← Contact** otwiera kontakty, **→ Zone** otwiera strefy, a **OK** otwiera menu. Własne przypisania klawiszy mają pierwszeństwo. Podgląd używa przykładowej nazwy „COUNTY DMR”. Na radiu numer i nazwa kanału, sygnał, bateria i moc wynikają z bieżących danych.
 
-W VFO styl pokazuje częstotliwość. Przy podwójnym nasłuchu strzałki wybierają A lub B. Nadawanie, połączenia cyfrowe i hotspot zachowują dedykowane ekrany DM-32UV. Menu zachowuje strukturę DM-32UV.
+W VFO styl pokazuje częstotliwość. Przy podwójnym nasłuchu strzałki wybierają A lub B. W trakcie rozmowy czerwony pasek TX pokazuje czas, a zielony RX siłę sygnału. Dane rozmówcy i grupy zależą od trybu oraz informacji dostępnych w radiu. Hotspot, automatyczna transmisja danych i blokada nadawania zachowują dedykowane ekrany DM-32UV. Menu zachowuje strukturę DM-32UV.
 
 ![Ekran główny w symulatorze](docs/dp4801-home.png)
 ![VFO](docs/dp4801-vfo.png)
 ![Dual Watch](docs/dp4801-dual.png)
+![Nadawanie DMR](docs/dp4801-tx.png)
+![Odbiór DMR](docs/dp4801-rx.png)
 ![Wybór stylu w symulatorze](docs/dp4801-menu.png)
 
 To niezależna stylizacja interfejsu. Standardowe pliki z wydania bazowego nie zawierają tej zmiany. Instrukcja kompilacji jest w [docs/build.md](docs/build.md). Po przygotowaniu źródeł test uruchom poleceniem `sh tests/dp4801.sh`.
