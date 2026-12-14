@@ -34,15 +34,15 @@ index 71666ea..f6b3126 100644
  _Static_assert(sizeof v_style / sizeof v_style[0] == sizeof n_style / sizeof n_style[0], "visual style labels");
  #endif
 diff --git a/core/ui/ui_screens.c b/core/ui/ui_screens.c
-index a8e551c..d61abac 100644
+index a8e551c..dd3e72d 100644
 --- a/core/ui/ui_screens.c
 +++ b/core/ui/ui_screens.c
-@@ -4589,8 +4589,113 @@ void ui_classic_recent_update(const radio_view_t *v, uint32_t now) { (void)v; (v
+@@ -4589,8 +4589,234 @@ void ui_classic_recent_update(const radio_view_t *v, uint32_t now) { (void)v; (v
  void ui_classic_recent_reset(void) {}
  #endif
  
 +// DP4801 Ex idle view. Place the four reference rows on the full portrait display.
-+// Keep dedicated call, TX and hotspot screens. Ordinary home states share this layout.
++// Home shortcut availability is separate from the voice screen.
 +bool ui_dp4801_idle(const radio_view_t *v, const ui_state_t *s)
 +{
 +#if CONFIG_UI_KAWAII
@@ -57,7 +57,124 @@ index a8e551c..d61abac 100644
 +static void dual_name(const ui_state_t *s, int i, char *buf, size_t len);
 +#endif
 +
-+static void dp4801_idle(const radio_view_t *v, const ui_state_t *s)
++static bool dp4801_voice(const radio_view_t *v, const ui_state_t *s)
++{
++#if CONFIG_UI_KAWAII
++	if (ui_style != UI_STYLE_DP4801 || !ui_style_available() || v->hotspot)
++		return false;
++	if (v->state == RS_TX)
++		return !v->tx_auto && !v->aprs_tx && !sending_data(v);
++#if CONFIG_DUAL_WATCH
++	if (v->state == RS_IDLE && s->dual.on && s->dual.rx < 2)
++		return true;
++#endif
++	return v->state == RS_RX;
++#else
++	return false;
++#endif
++}
++
++static void dp4801_line(const font_t *f, int y, const char *text, color_t ink)
++{
++	char fit[64];
++	gfx_text_fit(f, text, 224, fit, sizeof fit);
++	gfx_text(f, 8, y, fit, ink);
++}
++
++// Shared by single-channel, VFO and dual watch. Only use live call metadata.
++static void dp4801_call(const radio_view_t *v, const ui_state_t *s)
++{
++	bool tx = v->state == RS_TX;
++	color_t paper = RGB565(248,248,240), ink = RGB565(0,0,0), blue = RGB565(8,8,96);
++	color_t band = tx ? RGB565(176,16,24) : RGB565(0,104,56);
++	const font_t *md = ui_layout.medium, *sm = ui_layout.small;
++	char main[48] = "", target[48] = "", detail[36] = "", buf[48];
++	sbuf_t b;
++	const char *state = tx ? "TX" : "RX";
++	const char *mode = v->am ? "AM" : ui_mode_name(v->ch.mode);
++	uint32_t hz = tx ? radio_tx_frequency(v) : v->ch.rx_hz;
++	int dbm = v->rssi_dbm;
++	const char *channel = v->vfo ? "VFO" : v->ch.name;
++	bool dual = false;
++#if CONFIG_DUAL_WATCH
++	if (s->dual.on) {
++		dual = true;
++		unsigned i = !tx && s->dual.rx < 2 ? s->dual.rx : s->dual.sel;
++		const ui_dual_pane_t *p = &s->dual.pane[i];
++		channel = p->vfo ? "VFO" : p->name;
++		mode = p->am ? "AM" : ui_mode_name(p->mode);
++		state = tx ? (i ? "TX B" : "TX A") : (i ? "RX B" : "RX A");
++		if (!tx) { hz = p->rx_hz; dbm = p->rssi_dbm; }
++		sb_init(&b, main, sizeof main);
++		sb_str(&b, tx ? p->target : p->caller);
++		sb_init(&b, detail, sizeof detail);
++		sb_str(&b, !tx && p->rx_privacy_blocked ? "Encrypted" : p->detail);
++	}
++#endif
++#if CONFIG_UI_KAWAII && (CONFIG_P25 || CONFIG_NXDN || CONFIG_YSF || CONFIG_M17 || CONFIG_DSTAR)
++	if (!dual && v->ch.mode != RADIO_MODE_FM && v->ch.mode != RADIO_MODE_DMR) {
++		bool rx = !tx && classic_air_caller(v, main, sizeof main);
++		classic_air_fields(v, rx, tx, target, sizeof target, detail, sizeof detail);
++	}
++#endif
++#if CONFIG_DMR
++	if (!dual && v->ch.mode == RADIO_MODE_DMR && v->dmr.active) {
++		const radio_dmr_view_t *d = &v->dmr;
++		bool rx = !tx && (d->state == RDMR_RX || d->state == RDMR_RX_OTHER) && d->call.src;
++		if (rx) {
++			sb_init(&b, main, sizeof main);
++			sb_caller(&b, &d->call);
++			sb_init(&b, target, sizeof target);
++			sb_call_dst(&b, &d->call);
++			if (d->call.emergency) { state = "SOS"; band = RGB565(176,16,24); }
++		} else if (tx) {
++			sb_init(&b, main, sizeof main);
++			sb_target(&b, d->target_id, d->target_private, d->target_name);
++			if (d->state == RDMR_TX_WAIT) state = "WAIT";
++			if (d->state == RDMR_TX_PERMIT) state = "READY";
++			if (d->state == RDMR_TX_ENDING) state = "END";
++		}
++		sb_init(&b, detail, sizeof detail);
++		if (rx && d->rx_privacy_blocked) sb_str(&b, "Encrypted");
++		else {
++			sb_str(&b, "TS"); sb_u32(&b, rx && d->rx_ts ? d->rx_ts : d->ts, 1);
++			sb_str(&b, "  CC"); sb_u32(&b, rx ? d->rx_cc : d->cc, 1);
++			if (rx && d->rx_decrypt) sb_str(&b, " ENC");
++		}
++	}
++#endif
++	if (!main[0] && target[0]) {
++		sb_init(&b, main, sizeof main); sb_str(&b, target); target[0] = 0;
++	}
++	gfx_fill(0, 48, 240, 40, band);
++	gfx_text(md, 8, 56, state, paper);
++	sb_init(&b, buf, sizeof buf);
++	if (tx) {
++		sb_mmss(&b, v->tx_elapsed_ms / 1000u);
++		if (v->tot_s) { sb_chr(&b, '/'); sb_mmss(&b, v->tot_s); }
++	} else { sb_i32(&b, dbm); sb_str(&b, " dBm"); }
++	gfx_text(sm, 232 - gfx_text_width(sm, buf), 60, buf, paper);
++	sb_init(&b, buf, sizeof buf);
++	sb_str(&b, mode);
++	if (tx && ui_voice_lock_for_tx(v)) sb_str(&b, " ENC");
++	gfx_text(sm, 232 - gfx_text_width(sm, buf), 13, buf, ink);
++	sb_init(&b, buf, sizeof buf);
++	sb_freq(&b, hz); sb_str(&b, " MHz");
++	bool freq_title = !main[0] && (!strcmp(channel, "VFO") || !channel[0]);
++	dp4801_line(md, 98, main[0] || freq_title ? channel : buf, ink);
++	const char *title = main[0] ? main : freq_title ? buf : channel;
++	const font_t *big = gfx_text_width(ui_layout.large, title) <= 224 && ui_layout.large->h <= 40 ? ui_layout.large : md;
++	dp4801_line(big, 136, title, ink);
++	dp4801_line(md, 184, target[0] ? target : main[0] ? buf : "", blue);
++	dp4801_line(sm, 222, tx && v->dtmf_digits[0] ? v->dtmf_digits : detail, ink);
++	gfx_fill(0, 253, 240, 67, blue);
++	const char *foot = tx ? "Release PTT" : "Receiving";
++	gfx_text(md, (240 - gfx_text_width(md, foot)) / 2, 274, foot, paper);
++	ui_draw_banner(s);
++	if (s->toast) ui_draw_hint(s->toast, true);
++}
++
++static void dp4801_home(const radio_view_t *v, const ui_state_t *s)
 +{
 +	const int top = 0, bar = 253;
 +	const color_t paper = RGB565(248, 248, 240), ink = RGB565(0, 0, 0);
@@ -76,6 +193,10 @@ index a8e551c..d61abac 100644
 +	int end = gfx_text(f, 76, top + 9, power, green);
 +	gfx_vline(end + 4, top, 42, RGB565(152, 160, 152));
 +
++	if (dp4801_voice(v, s)) {
++		dp4801_call(v, s);
++		return;
++	}
 +	char buf[64], text[64];
 +	sbuf_t b;
 +	sb_init(&b, buf, sizeof buf);
@@ -144,8 +265,8 @@ index a8e551c..d61abac 100644
 +
  static void draw_home(const radio_view_t *v, const ui_state_t *s)
  {
-+	if (ui_dp4801_idle(v, s)) {
-+		dp4801_idle(v, s);
++	if (dp4801_voice(v, s) || ui_dp4801_idle(v, s)) {
++		dp4801_home(v, s);
 +		return;
 +	}
  #if CONFIG_DUAL_WATCH
