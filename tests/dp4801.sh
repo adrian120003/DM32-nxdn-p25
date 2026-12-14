@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/../build/current/tests/host"
+make uiSim
+for size in 160x120 160x128 240x320; do
+    ./uiSim --geom "$size" --script 'ok 7 2 down down ok ok ok ok ok expect:shows=DP4801 showhome reboot ok 7 2 down down expect:shows=DP4801' --out /dev/null
+done

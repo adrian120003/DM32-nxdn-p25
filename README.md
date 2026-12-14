@@ -1,3 +1,12 @@
+## Motyw DP4801 dla DM-32UV
+
+Gałąź `dp4801` bazuje na wydaniu `v2026.12.14-de6132ab`. Po zbudowaniu tej gałęzi wybierz **Settings → Display → Theme → DP4801**. Motyw ma stałe kolory i pasek stanu. Po zmianie motywu wracają wcześniejsze ustawienia kolorów. Układ ekranu można wybrać osobno, np. **Centered Home**.
+
+![Ekran główny w symulatorze](docs/dp4801-home.png)
+![Menu w symulatorze](docs/dp4801-menu.png)
+
+To niezależna stylizacja interfejsu. Standardowe pliki z wydania bazowego nie zawierają tej zmiany. Instrukcja kompilacji jest w [docs/build.md](docs/build.md). Po przygotowaniu źródeł test uruchom poleceniem `sh tests/dp4801.sh`.
+
 # DM32-nxdn-p25 — NXDN-P25-DM32 multimodo para el Baofeng DM-32UV
 
 [![Regálame un radio en Throne](https://img.shields.io/badge/Throne-Reg%C3%A1lame%20un%20radio-ff69b4?style=for-the-badge)](https://throne.com/lyraarsgoetia) [![Apóyame en Ko-fi](https://img.shields.io/badge/Ko--fi-Ap%C3%B3yame-ff5e5b?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/lyraarsgoetia)
